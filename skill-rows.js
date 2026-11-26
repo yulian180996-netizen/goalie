@@ -47,3 +47,12 @@ function openSkillRow(groupIndex, id, redraw) {
   };
   if(!item) name.focus();
 }
+
+// Load the coach dashboard alongside the existing cabinet extensions.
+(function(){
+  if(!document.querySelector('[data-pg="sched"]'))return;
+  const style=document.createElement('link');
+  style.rel='stylesheet'; style.href='coach-board.css?v=1';document.head.appendChild(style);
+  const script=document.createElement('script');
+  script.src='coach-board.js?v=1';script.async=false;document.head.appendChild(script);
+})();
