@@ -37,7 +37,7 @@ function boardCalendarLoad(fresh){
   $('sch-copy').style.display=month?'none':'';
   const grid=$('week');
   grid.className=month?'month-grid':'week';
-  function draw(days){if(month) monthDraw(days,from,to,first,last); else schDraw(days);}
+  function draw(days){if(month) monthDraw(days,from,to,first,last); else calendarWeekDraw(days);}
   if(!fresh && SCH.cache[cacheKey]){draw(SCH.cache[cacheKey]);return;}
   grid.onclick=null;
   grid.innerHTML='<div class="muted">Загружаю расписание…</div>';
@@ -52,24 +52,59 @@ function boardCalendarLoad(fresh){
   });
 }
 
-function monthDraw(days,from,to,first,last){
-  const map=new Map(days.map(day=>[day.d,day.it||[]]));
-  let html=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(s=>'<span class="weekday">'+s+'</span>').join('');
-  for(let date=from;date<=to;date=shift(date,1)){
-    const entries=map.get(date)||[];
-    const priority=entries.filter(x=>x.k==='game').concat(entries.filter(x=>x.k!=='game'));
-    const lines=priority.map(x=>x.k==='game'?[x.team,x.opp,x.home?'дома':'выезд'].filter(Boolean).join(' · '):String(x.t||'').trim() || (x.k==='off'?'Выходной':'Запись'));
-    html+='<button type="button" data-day="'+date+'" class="month-day'+(date<first||date>last?' outside':'')+'"'+
-      (date===TODAY?' aria-current="date"':'')+' aria-label="'+esc(human(date)+'. '+(lines.join('. ')||'Нет событий'))+'">'+
-      '<strong>'+Number(date.slice(-2))+'</strong>'+lines.slice(0,2).map((line,i)=>
-        '<span class="month-event'+(priority[i].k==='game'?' game':'')+'">'+esc(line)+'</span>').join('')+
-      (lines.length>2?'<span class="month-more">Ещё '+(lines.length-2)+'</span>':'')+'</button>';
-  }
-  const grid=$('week');grid.innerHTML=html;
+// The planner also delivers imported games as notes: league, opponent, venue.
+function calendarGame(entry){
+  if(entry.k==='game') return entry;
+  if(entry.k!=='note' && entry.k!=='plan') return null;
+  const match=String(entry.t||'').trim().match(/^(КХЛ|ВХЛ|МХК|МАХ|ЮХЛ|Юниоры|2010)\s+([\s\S]+?)\s+(Дома|Выезд)$/i);
+  if(!match) return null;
+  const team=match[1].toUpperCase();
+  return {k:'game',team:team==='ЮНИОРЫ'?'Юниоры':team,opp:match[2],home:match[3].toLowerCase()==='дома'};
+}
+
+function calendarDayClick(grid,days){
+  const originals=new Map(days.map(day=>[day.d,day.it||[]]));
   grid.onclick=e=>{
     const cell=e.target.closest('[data-day]');
-    if(cell) dayEdit(cell.dataset.day,map.get(cell.dataset.day)||[]);
+    if(cell) dayEdit(cell.dataset.day,originals.get(cell.dataset.day)||[]);
   };
+}
+
+function calendarWeekDraw(days){
+  const display=days.map(day=>({d:day.d,it:(day.it||[]).map(entry=>calendarGame(entry)||entry)}));
+  schDraw(display);
+  calendarDayClick($('week'),days);
+}
+
+function monthDraw(days,from,to,first,last){
+  const map=new Map(days.map(day=>[day.d,day.it||[]]));
+  const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+  let html=weekdays.map(s=>'<span class="weekday">'+s+'</span>').join('');
+  for(let week=from;week<=to;week=shift(week,7)){
+    html+='<div class="month-week">';
+    weekdays.forEach((weekday,i)=>{
+      const date=shift(week,i), games=[], other=[];
+      for(const entry of map.get(date)||[]){
+        const game=calendarGame(entry);
+        if(game){
+          const color=Object.prototype.hasOwnProperty.call(TEAMCL,game.team)?TEAMCL[game.team]:'mah';
+          games.push('<span class="month-event g '+color+'"><b>'+esc(game.opp)+'</b>'+
+            '<span>'+esc(game.team)+' · '+(game.home?'дома':'выезд')+'</span></span>');
+        }else{
+          const label=String(entry.t||'').trim() || (entry.k==='off'?'Выходной':'Запись');
+          other.push('<span class="month-event">'+esc(label)+'</span>');
+        }
+      }
+      html+='<button type="button" data-day="'+date+'" class="month-day'+(date<first||date>last?' outside':'')+'"'+
+        (date===TODAY?' aria-current="date"':'')+'><span class="month-date"><strong>'+Number(date.slice(-2))+
+        '</strong> <span class="month-wd">'+weekday+'</span><span class="month-sr">'+human(date).split(' ').slice(1).join(' ')+'</span></span>'+
+        games.join('')+other.join('')+'</button>';
+    });
+    html+='</div>';
+  }
+  const grid=$('week');
+  grid.innerHTML=html;
+  calendarDayClick(grid,days);
 }
 
 function boardLoad(){
@@ -170,6 +205,7 @@ function installCoachBoard(){
   $('w-next').setAttribute('aria-label','Следующий период');
   $('w-now').textContent='Сегодня';
   $('ver').textContent='сборка 26.11.2026';
+  Object.assign(TEAMCL,{'КХЛ':'khl','ВХЛ':'vhl','ЮХЛ':'u17'});
   Object.assign(SCH,{anchor:TODAY,mode:'month',request:0,cache:{}});
   const previousGo=go;
   window.schLoad=boardCalendarLoad;
