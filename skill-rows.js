@@ -52,7 +52,9 @@ function openSkillRow(groupIndex, id, redraw) {
 (function(){
   if(!document.querySelector('[data-pg="sched"]'))return;
   const style=document.createElement('link');
-  style.rel='stylesheet'; style.href='coach-board.css?v=2';document.head.appendChild(style);
+  style.rel='stylesheet'; style.href='coach-board.css?v=3';document.head.appendChild(style);
+  const shootouts=document.createElement('script');
+  shootouts.src='shootouts.js?v=1';shootouts.async=false;document.head.appendChild(shootouts);
   const script=document.createElement('script');
-  script.src='coach-board.js?v=2';script.async=false;document.head.appendChild(script);
+  script.src='coach-board.js?v=3';script.async=false;document.head.appendChild(script);
 })();

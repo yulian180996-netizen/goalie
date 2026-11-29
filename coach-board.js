@@ -195,6 +195,8 @@ function installCoachBoard(){
   const schedule=document.querySelector('section[data-pg="sched"]');
   if(!schedule || $('system-board'))return;
   $('nav').querySelector('[data-p=sched]').insertAdjacentHTML('beforebegin','<button data-p="home"><em>⌂</em>Главная</button>');
+  $('nav').querySelector('[data-p=games]').insertAdjacentHTML('afterend','<button data-p="shootouts"><em>🏒</em>Буллиты</button>');
+  schedule.insertAdjacentHTML('beforebegin','<section data-pg="shootouts" class="hide"></section>');
   $('nav').querySelector('[data-p=roster]').insertAdjacentHTML('beforebegin','<button data-p="system"><em>🗂</em>Система</button>');
   schedule.insertAdjacentHTML('beforebegin',
     '<section data-pg="home" class="hide"><div class="head"><h1>Главная</h1><span class="sp"></span><label>Команда <select id="home-team" class="board-select"></select></label></div><div id="home-squad" aria-live="polite"></div></section>'+
@@ -210,11 +212,12 @@ function installCoachBoard(){
   const previousGo=go;
   window.schLoad=boardCalendarLoad;
   window.go=function(page){
-    if(page!=='home' && page!=='system'){previousGo(page);return;}
+    if(page!=='home' && page!=='system' && page!=='shootouts'){previousGo(page);return;}
     OPEN = page!==PAGE || !OPEN;
     PAGE=page;
     paint();
     if(!OPEN)return;
+    if(page==='shootouts'){Shootouts.load();return;}
     boardLoad();
     if(page==='home'){
       schedule.classList.remove('hide');
