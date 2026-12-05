@@ -1024,6 +1024,8 @@ function mcEdit(n){
 
 /* ───────── игры ───────── */
 var GM = { list: null, sit: [], sk: [], tree: [], gk: '', st: '' };
+var SHOOTOUT = 'Буллиты';
+var SK_STICK = 'Клюшка';
 
 /* ситуации голов: верхний уровень и из чего складывается */
 var SIT_TREE = [
@@ -1036,7 +1038,7 @@ var SIT_TREE = [
   ['Выход 1 на 1', ['Броском', 'Обыгрыш']],
   ['Подправления', []],
   ['Блокирование', []],
-  ['Буллиты',      ['Обыгрыш', 'Бросок']]
+  [SHOOTOUT,       ['Обыгрыш', 'Бросок']]
 ];
 /* граница предсезонки и сезона */
 var STAGE_FROM = '2026-09-01';
@@ -1059,6 +1061,9 @@ function sitKey(top, sub){ return sub ? top + ' · ' + sub : top; }
 function sitNorm(t){
   return String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/[\s.·—–-]+/g, '')
     .replace(/(ия|ие|ия|ы|и|а|я)$/, '');
+}
+function isShootout(name){
+  return sitNorm(name) === sitNorm(SHOOTOUT);
 }
 /**
  * Складывает плоский список строк в дерево.
@@ -1155,6 +1160,9 @@ function gmDraw(){
   }).join('');
 
   var rows = list.map(function(g){
+    var goals = g.gls || [];
+    var shootoutGoals = goals.filter(function(x){ return isShootout(x.s); }).length;
+    var legacyShootoutGoals = !goals.length && Number((g.st || {})[SHOOTOUT]);
     return '<tr data-gid="' + esc(g.id) + '">' +
       '<td>' + esc(g.d.slice(8) + '.' + g.d.slice(5,7)) + '</td>' +
       '<td class="gk">' + esc(g.gk) + '</td>' +
@@ -1167,7 +1175,8 @@ function gmDraw(){
       '<td class="num">' + (g.gmp || g.gmm ? g.gmp + '/' + (g.gmp + g.gmm) : '—') + '</td>' +
       '<td>' + (g.load ? '<span class="ld ' + esc(g.load) + '">' + esc(g.load) + '</span>' : '') + '</td>' +
       '<td class="num">' + (g.psy || '—') + '</td>' +
-      '<td class="num">' + ((g.gls || []).length || '') + '</td>' +
+      '<td class="num">' + (goals.length ? goals.length - shootoutGoals : '') + '</td>' +
+      '<td class="num">' + (shootoutGoals || legacyShootoutGoals || '') + '</td>' +
       '</tr>';
   }).join('');
 
@@ -1194,6 +1203,7 @@ function gmDraw(){
           '<th>Дата</th><th>Вратарь</th><th>Соперник</th><th>Рез.</th>' +
           '<th class="num">БВ</th><th class="num">ПШ</th><th class="num">Отр.</th>' +
           '<th class="num">ГМ</th><th>Нагр.</th><th class="num">Псих.</th><th class="num">Голы</th>' +
+          '<th class="num">Голы в серии</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table>'
       : '<div class="soon"><b>Игр пока нет</b>Нажми «Добавить игру», чтобы занести первый матч.</div>') +
     '</div>';
@@ -1291,8 +1301,8 @@ function gmForm(){
       '</select></div>' +
     '</div>' +
     '<div class="row2">' +
-      '<div class="fld"><label>Броски в створ</label><input id="f-sh" type="number" min="0" value="' + g.sh + '"></div>' +
-      '<div class="fld"><label>Пропущено</label><input id="f-ga" type="number" min="0" value="' + g.ga + '"></div>' +
+      '<div class="fld"><label>Броски в створ за матч</label><input id="f-sh" type="number" min="0" value="' + g.sh + '"></div>' +
+      '<div class="fld"><label>Пропущено за матч</label><input id="f-ga" type="number" min="0" value="' + g.ga + '"></div>' +
     '</div>' +
     '<div class="row2">' +
       '<div class="fld"><label>Голевых выручил</label><input id="f-gmp" type="number" min="0" value="' + g.gmp + '"></div>' +
@@ -1303,7 +1313,7 @@ function gmForm(){
     '<div class="fld"><label>Комментарий</label><textarea id="f-cm">' + esc(g.cm) + '</textarea></div>' +
 
     '<div class="fld"><label>Навыки — сколько раз и из них удачно</label>' +
-      '<div class="dets" style="margin:-2px 0 8px">пустая строка — навык в игре не встречался</div>' +
+      '<div class="dets" style="margin:-2px 0 8px">Буллиты серии заполняй в строке «Буллиты». Пропущенные в серии отмечай в карточках голов с ситуацией «Буллиты».</div>' +
       '<table class="sktb"><thead><tr><th>Навык</th><th class="num">Всего</th>' +
       '<th class="num">Удачно</th><th class="num">Ошибка</th><th class="num">%</th></tr></thead><tbody>' +
       (GM.sk || []).map(function(nm){
@@ -1315,7 +1325,7 @@ function gmForm(){
           '<td class="num"><input data-sf="e" type="number" min="0" value="' + (x.e || '') + '"></td>' +
           '<td class="num pc">' + pc + '</td></tr>';
       }).join('') +
-      '<tr class="tot"><td>Всего</td><td class="num" id="sk-tn">0</td>' +
+      '<tr class="tot"><td>Всего за матч</td><td class="num" id="sk-tn">0</td>' +
       '<td class="num" id="sk-tok">0</td><td class="num" id="sk-te">0</td>' +
       '<td class="num pc" id="sk-tp">—</td></tr>' +
       '</tbody></table>' +
@@ -1335,24 +1345,27 @@ function gmForm(){
     '</div>');
 
   function skTotals(){
-    var n = 0, ok = 0, e = 0, stk = 0;
+    var n = 0, ok = 0, e = 0, stk = 0, shootout = 0;
     $('mbody').querySelectorAll('[data-sk]').forEach(function(row){
       var q = function(f){ return Number(row.querySelector('[data-sf="' + f + '"]').value) || 0; };
       var rn = q('n'), rok = q('ok'), re = q('e');
       if (!rn) rn = rok + re;
       var pc = row.querySelector('.pc');
       if (pc) pc.textContent = rn ? Math.round(rok / rn * 100) + '%' : '—';
-      /* клюшка - это выходы за шайбой, а не броски по воротам.
-         В сумму, которую сверяем с бросками в створ, она не идёт. */
-      if (SK_OUT.indexOf(row.getAttribute('data-sk')) >= 0){ stk += rn; return; }
+      var skill = row.getAttribute('data-sk');
+      if (skill === SK_STICK){ stk += rn; return; }
+      if (isShootout(skill)){ shootout += rn; return; }
       n += rn; ok += rok; e += re;
     });
     $('sk-tn').textContent = n; $('sk-tok').textContent = ok; $('sk-te').textContent = e;
     $('sk-tp').textContent = n ? Math.round(ok / n * 100) + '%' : '—';
     var sh = Number($('f-sh').value) || 0;
     var box = $('sk-cmp');
-    var tail = stk ? ' · клюшка ' + stk + ', в броски не идёт' : '';
-    if (!sh){ box.textContent = tail ? tail.slice(3) : ''; box.style.color = ''; return; }
+    var separate = [];
+    if (stk) separate.push('клюшка ' + stk + ' отдельно');
+    if (shootout) separate.push('буллиты ' + shootout + ' отдельно');
+    var tail = separate.length ? ' · ' + separate.join(' · ') : '';
+    if (!sh){ box.textContent = separate.join(' · '); box.style.color = ''; return; }
     var d = n - sh;
     box.textContent = 'Ситуаций ' + n + ' · бросков в створ ' + sh +
       (d === 0 ? ' · сходится' : (d > 0 ? ' · больше на ' + d : ' · не хватает ' + (-d))) + tail;
@@ -1487,8 +1500,6 @@ function gmSync(){
 
 /* ───────── аналитика голов ───────── */
 var AN = { gk: '', from: '', to: '', src: 'games', pgk: '', sit: '' };
-/* навыки, которые не сверяются с бросками в створ: это не броски по воротам */
-var SK_OUT = ['Клюшка'];
 var ZNAMES = ['верх левый','верх центр','верх правый',
               'средн левый','средн центр','средн правый',
               'низ левый','низ центр','низ правый'];
@@ -1518,7 +1529,7 @@ function sitChips(sits, all){
   var keys = Object.keys(sits).sort(function(a, b){ return sits[b] - sits[a]; });
   if (!keys.length) return '';
   return '<div class="mcbar sitbar">' +
-    '<button class="mcb' + (AN.sit ? '' : ' on') + '" data-sf="">Все <span style="opacity:.6">' + all + '</span></button>' +
+    '<button class="mcb' + (AN.sit ? '' : ' on') + '" data-sf="">Голы в игре <span style="opacity:.6">' + all + '</span></button>' +
     keys.map(function(k){
       return '<button class="mcb' + (AN.sit === k ? ' on' : '') + '" data-sf="' + esc(k) + '">' +
              esc(k) + ' <span style="opacity:.6">' + sits[k] + '</span></button>';
@@ -1538,12 +1549,14 @@ function anDraw(){
   var pts = [];
   list.forEach(function(g){
     (g.gls || []).forEach(function(x){
-      pts.push({ s: x.s || 'Другое', d: x.d || '', z: Number(x.z) || 0,
+      pts.push({ s: isShootout(x.s) ? SHOOTOUT : (x.s || 'Другое'), d: x.d || '', z: Number(x.z) || 0,
                  x: x.x, y: x.y, gx: x.gx, gy: x.gy, gk: g.gk || '', dt: g.d || '' });
     });
   });
   /* фильтр по ситуации действует на карту, ворота и счётчики */
-  var shown = AN.sit ? pts.filter(function(p){ return p.s === AN.sit; }) : pts;
+  var gameGoals = pts.filter(function(p){ return p.s !== SHOOTOUT; }).length;
+  var showingShootouts = AN.sit === SHOOTOUT;
+  var shown = pts.filter(function(p){ return AN.sit ? p.s === AN.sit : p.s !== SHOOTOUT; });
 
   var zones = [0,0,0,0,0,0,0,0,0], sits = {}, dets = {}, total = 0, shots = 0;
   list.forEach(function(g){ shots += g.sh; });
@@ -1583,7 +1596,7 @@ function anDraw(){
      у тех игр, где голы поштучно ещё не занесены - чтобы не задвоить. */
   var stSum = {}, stAny = 0;
   var bump = function(top, sub, v){
-    var kt = top || 'Другое';
+    var kt = isShootout(top) ? SHOOTOUT : (top || 'Другое');
     stSum[kt] = (stSum[kt] || 0) + v;
     if (sub){
       var ks = kt + ' · ' + sub;
@@ -1637,15 +1650,15 @@ function anDraw(){
 
     '<div class="kpi">' +
       '<div class="kp"><b>' + list.length + '</b><i>игр в выборке</i></div>' +
-      '<div class="kp"><b>' + total + '</b><i>голов записано</i></div>' +
-      '<div class="kp"><b>' + (shots ? Math.round((shots - total) / shots * 1000) / 10 + '%' : '—') +
+      '<div class="kp"><b>' + total + '</b><i>' + (showingShootouts ? 'голов в серии' : 'голов записано') + '</i></div>' +
+      (showingShootouts ? '' : '<div class="kp"><b>' + (shots ? Math.round((shots - total) / shots * 1000) / 10 + '%' : '—') +
         '</b><i>отражено от ' + shots + ' бросков</i></div>' +
       '<div class="kp"><b>' + (list.length ? Math.round(total / list.length * 10) / 10 : '—') +
-        '</b><i>голов за игру</i></div>' +
+        '</b><i>голов за игру</i></div>') +
     '</div>' +
 
     '<div class="card"><h2>Откуда забивают</h2>' +
-      sitChips(sits, pts.length) +
+      sitChips(sits, gameGoals) +
       '<div class="maps2">' +
         '<div><div class="glcap">Площадка · ' + shown.filter(function(p){ return p.x !== undefined; }).length +
           ' из ' + shown.length + ' отмечено</div>' +
@@ -1656,7 +1669,7 @@ function anDraw(){
           shown.map(function(p){ return pkDot(p.gx, p.gy); }).join('') + '</div></div>' +
       '</div>' +
       '<div class="ice">' + (AN.sit ? 'показана ситуация «' + esc(AN.sit) + '», нажми ещё раз, чтобы снять фильтр'
-                                    : 'показаны все голы выборки · выбери ситуацию, чтобы оставить только её') + '</div></div>' +
+                                    : 'показаны голы в игре · чтобы увидеть голы серии, выбери «Буллиты»') + '</div></div>' +
 
     '<div class="anwrap">' +
       '<div class="card"><h2>Куда забивают</h2>' +
@@ -2795,12 +2808,12 @@ function skDraw(){
   var mine = SK.gk ? all.filter(function(g){ return g.gk === SK.gk; }) : all;
   var sum = skSum(mine);
 
-  /* сводка по навыкам: клюшка идёт отдельно, это выходы за шайбой, а не броски */
-  var tot = { n:0, ok:0, e:0 }, stk = { n:0, ok:0, e:0 };
+  var tot = { n:0, ok:0, e:0 }, stk = 0, shootout = { n:0, ok:0, e:0 };
   order.forEach(function(nm){
     var x = sum[nm];
     if (!x) return;
-    var t = SK_OUT.indexOf(nm) >= 0 ? stk : tot;
+    if (nm === SK_STICK){ stk += x.n; return; }
+    var t = isShootout(nm) ? shootout : tot;
     t.n += x.n; t.ok += x.ok; t.e += x.e;
   });
 
@@ -2841,11 +2854,12 @@ function skDraw(){
   if (SK.gk){
     var rows = mine.slice().sort(function(a, b){ return a.d < b.d ? 1 : -1; }).map(function(g){
       var s = skSum([g]), n = 0, ok = 0;
-      for (var k in s){ if (SK_OUT.indexOf(k) >= 0) continue; n += s[k].n; ok += s[k].ok; }
+      for (var k in s){ if (k === SK_STICK || isShootout(k)) continue; n += s[k].n; ok += s[k].ok; }
       var p = n ? Math.round(ok / n * 1000) / 10 : null;
       var weak = '';
       var worst = null;
       for (var k2 in s){
+        if (isShootout(k2)) continue;
         var pp = skPct(s[k2]);
         if (pp !== null && s[k2].n >= 2 && (worst === null || pp < worst.p)) worst = { nm:k2, p:pp, n:s[k2].n };
       }
@@ -2875,14 +2889,15 @@ function skDraw(){
       '<div class="kp"><b>' + tot.n + '</b><i>эпизодов</i></div>' +
       '<div class="kp"><b>' + (tot.n ? Math.round(tot.ok / tot.n * 1000) / 10 + '%' : '—') +
         '</b><i>успешно</i></div>' +
-      '<div class="kp"><b>' + stk.n + '</b><i>игра клюшкой, отдельно</i></div>' +
+      '<div class="kp"><b>' + stk + '</b><i>игра клюшкой, отдельно</i></div>' +
+      (shootout.n ? '<div class="kp"><b>' + shootout.ok + '/' + shootout.n + '</b><i>отражено в серии буллитов</i></div>' : '') +
     '</div>' +
 
     '<div class="card"><h2>По навыкам' + (SK.gk ? ' · ' + esc(SK.gk) : '') + '</h2>' +
       (bars ? '<div class="bars">' + bars + '</div>'
             : '<div class="muted">Разборов пока нет. Заполняй навыки в карточке игры.</div>') +
       '<div class="ice">зелёный от 90% · жёлтый от 75% · красный ниже · ' +
-      'клюшка в число эпизодов не входит: это выходы за шайбой, а не броски по воротам</div></div>' +
+      'в итогах матча учитываются игровые эпизоды. Клюшка и буллиты считаются отдельно.</div></div>' +
 
     (grid ? '<div class="card"><h2>Вратари рядом</h2><table class="tbl"><thead>' + head +
       '</thead><tbody>' + grid + '</tbody></table>' +
