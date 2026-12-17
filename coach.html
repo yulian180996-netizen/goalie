@@ -2031,13 +2031,14 @@ function rtDraw(){
 /* ───────── доступ вратарей на сайт ───────── */
 
 var APP_URL = 'https://yulian180996-netizen.github.io/goalie/';
-var AC = { list: null, bad: false, busy: '' };
+var AC = { list: null, blocked: null, bad: false, busy: '' };
 
 function acLoad(){
   pgWait('acc', 'Доступ');
   api({ a:'sitelist' }, function(res){
     AC.bad = !res || !res.ok;
     AC.list = (res && res.list) || [];
+    AC.blocked = res && Array.isArray(res.blocked) ? new Set(res.blocked) : null;
     sqLoad(acDraw);
   });
 }
@@ -2063,7 +2064,13 @@ function acDraw(){
   var list = (SQ.list || []);
 
   var inN = 0, waitN = 0, noN = 0;
+  var blockedRows = [];
   var rows = list.map(function(g){
+    if (AC.blocked && AC.blocked.has(g.uid)){
+      blockedRows.push('<tr><td class="gk">' + esc(g.name) + '</td><td>' +
+        '<button class="btn sec sm" data-ac="allow" data-uid="' + esc(g.uid) + '">Вернуть доступ</button></td></tr>');
+      return '';
+    }
     var a = by[g.uid];
     var st, act;
     if (a && a.on){ st = '<span style="color:var(--ok)">вошёл</span>'; inN++; }
@@ -2074,7 +2081,8 @@ function acDraw(){
     act = '<button class="btn sec sm" data-ac="mk" data-uid="' + esc(g.uid) + '">' +
             ((a && (a.on || a.code)) ? 'Новый код' : 'Выдать код') + '</button>' +
           (code ? ' <button class="btn sec sm" data-ac="copy" data-uid="' + esc(g.uid) + '">Скопировать сообщение</button>' : '') +
-          ((a && (a.on || a.code)) ? ' <button class="btn sec sm" data-ac="rm" data-uid="' + esc(g.uid) + '">Отозвать</button>' : '');
+          ((a && (a.on || a.code)) ? ' <button class="btn sec sm" data-ac="rm" data-uid="' + esc(g.uid) + '">Отозвать ссылку</button>' : '') +
+          (AC.blocked ? ' <button class="btn sec sm" data-ac="block" data-uid="' + esc(g.uid) + '" style="color:var(--red)">Заблокировать</button>' : '');
 
     return '<tr>' +
       '<td class="gk">' + esc(g.name) + '</td>' +
@@ -2086,20 +2094,24 @@ function acDraw(){
 
   sec.innerHTML =
     '<div class="head"><h1>Доступ</h1>' +
-    '<div class="sub">вход в приложение по личной ссылке, без Telegram</div></div>' +
+    '<div class="sub">личные ссылки и чёрный список</div></div>' +
     '<div class="kpi">' +
       '<div class="kp"><b>' + inN + '</b><i>уже заходят</i></div>' +
       '<div class="kp"><b>' + waitN + '</b><i>код выдан, ждём</i></div>' +
-      '<div class="kp"><b>' + noN + '</b><i>без доступа</i></div>' +
+      '<div class="kp"><b>' + noN + '</b><i>без личной ссылки</i></div>' +
     '</div>' +
     '<div class="card"><h2>Вратари</h2>' +
       '<table class="tbl"><thead><tr><th>Вратарь</th><th>Статус</th>' +
       '<th class="num">Код</th><th>Ссылка</th><th>Что сделать</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="5" class="muted">Вратарей нет.</td></tr>') +
+      (rows || '<tr><td colspan="5" class="muted">Нет вратарей вне чёрного списка.</td></tr>') +
       '</tbody></table>' +
       '<div class="ice">Код одноразовый: вратарь открыл ссылку - код сгорел, вместо него приложение запомнило ключ. ' +
       'Поэтому после входа код в таблице пропадает, это нормально. «Новый код» гасит старый доступ и выдаёт другой.</div>' +
     '</div>' +
+    (AC.blocked ? '<div class="card"><h2>Чёрный список</h2>' +
+      '<div class="ice">Блокировка закрывает вход через Telegram и по личной ссылке. Данные вратаря сохраняются.</div>' +
+      (blockedRows.length ? '<table class="tbl"><thead><tr><th>Вратарь</th><th>Действие</th></tr></thead><tbody>' +
+        blockedRows.join('') + '</tbody></table>' : '<div class="muted">Чёрный список пуст.</div>') + '</div>' : '') +
     '<div class="card"><h2>Что отправить вратарю</h2>' +
       '<div class="ice" style="margin:0 0 10px">Жми «Скопировать сообщение» в строке вратаря - в буфер ляжет готовый текст с его ссылкой. ' +
       'Вставляешь в любой мессенджер и отправляешь. Ниже - как этот текст выглядит.</div>' +
@@ -2111,7 +2123,7 @@ function acDraw(){
       '<div><span>Ссылка открылась, но просит код</span><b>Код уже использован - выдай новый</b></div>' +
       '<div><span>Вратарь сменил телефон</span><b>Выдай новый код, старый сам погаснет</b></div>' +
       '<div><span>Видит чужие данные</span><b>Отзови доступ обоим и выдай коды заново</b></div>' +
-      '<div><span>Надо закрыть доступ</span><b>«Отозвать» - приложение перестанет пускать сразу</b></div>' +
+      '<div><span>Надо погасить личную ссылку</span><b>Нажми «Отозвать ссылку»</b></div>' +
       '</div></div>';
 
   sec.onclick = function(e){
@@ -2121,7 +2133,26 @@ function acDraw(){
     if (ac === 'mk') acMk(uid, b);
     else if (ac === 'rm') acRm(uid);
     else if (ac === 'copy') acCopy(uid, b);
+    else if (ac === 'block' || ac === 'allow') acSetBlocked(uid, ac === 'block', b);
   };
+}
+
+function acSetBlocked(uid, blocked, btn){
+  if (AC.busy) return;
+  var g = sqBy(uid);
+  if (!g) return;
+  var action = blocked ? 'Заблокировать вход через Telegram и по личной ссылке' : 'Вернуть доступ';
+  if (!confirm(action + ' для ' + g.name + '?')) return;
+
+  AC.busy = uid;
+  btn.disabled = true;
+  api({ a:'setPlayerAccess', uid:uid, blocked:blocked }, function(res){
+    AC.busy = '';
+    if (!res || !res.ok || res.blocked !== blocked){
+      alert((res && res.err) || 'Не удалось подтвердить изменение доступа.');
+    }
+    acLoad();
+  });
 }
 
 function acMk(uid, btn){
@@ -2138,7 +2169,7 @@ function acMk(uid, btn){
 
 function acRm(uid){
   var g = sqBy(uid);
-  if (!confirm('Отозвать доступ у ' + (g ? g.name : '') + '? Записи останутся в базе, но войти он больше не сможет.')) return;
+  if (!confirm('Отозвать личную ссылку у ' + (g ? g.name : '') + '?')) return;
   api({ a:'revoke', uid: uid }, function(res){
     if (!res || !res.ok){ alert((res && res.err) || 'Не получилось.'); return; }
     acLoad();
