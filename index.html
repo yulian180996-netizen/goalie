@@ -1846,6 +1846,14 @@ body.lt .tabbar{background:rgba(255,255,255,.98)}
   </div>
 </div>
 
+<div class="gate hide" id="access-blocked" style="z-index:10000" role="alert">
+  <div class="gbox">
+    <h2>Доступ закрыт</h2>
+    <div class="gs">Чтобы вернуться в приложение, обратись к тренеру.</div>
+    <button class="btn" type="button" onclick="location.reload()">Проверить доступ</button>
+  </div>
+</div>
+
 <nav class="tabbar" id="tabbar">
   <button data-act="tab:home"><e>👤</e><span>Профиль</span></button>
   <button data-act="tab:diary"><e>📓</e><span>Дневник</span></button>
@@ -1941,7 +1949,14 @@ var IS_COACH = false;
 var SYNC = 'нет связи';          // что показываем в профиле
 var QUEUE = {};                  // что не успело уйти на сервер (переживает закрытие)
 
-function apiReady(){ return API_URL.indexOf('http') === 0 && (viaTelegram() || !!SITE_KEY); }
+var ACCESS_BLOCKED = false;
+
+function showBlockedAccess(){
+  ACCESS_BLOCKED = true;
+  document.getElementById('access-blocked').className = 'gate';
+}
+
+function apiReady(){ return !ACCESS_BLOCKED && API_URL.indexOf('http') === 0 && (viaTelegram() || !!SITE_KEY); }
 function needGate(){ return API_URL.indexOf('http') === 0 && !viaTelegram() && !SITE_KEY; }
 
 function api(payload, cb){
@@ -1952,7 +1967,13 @@ function api(payload, cb){
   var t = setTimeout(function(){ if(!done){ done = true; if (cb) cb(null); } }, 15000);
   fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) })
     .then(function(r){ return r.json(); })
-    .then(function(j){ if(done) return; done = true; clearTimeout(t); if (cb) cb(j); })
+    .then(function(j){
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      if (j && j.err === 'blocked') showBlockedAccess();
+      if (cb) cb(j);
+    })
     .catch(function(){ if(done) return; done = true; clearTimeout(t); if (cb) cb(null); });
 }
 
