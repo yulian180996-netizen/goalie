@@ -1138,6 +1138,11 @@ function gmLoad(fresh){
   });
 }
 
+function matchSavePct(shots, goals){
+  return shots > 0 && goals >= 0 && goals <= shots ?
+    Math.round((shots - goals) / shots * 1000) / 10 : null;
+}
+
 function gmDraw(){
   var sec = $('main').querySelector('[data-pg="games"]');
   var list = stageFilter(GM.list, GM.st);
@@ -1150,7 +1155,7 @@ function gmDraw(){
     if (/^В/.test(g.res)) w++; else if (/^П/.test(g.res)) l++;
     if (g.psy){ psy += g.psy; psyN++; }
   });
-  var pct = sh ? Math.round((sh - ga) / sh * 1000) / 10 : null;
+  var pct = matchSavePct(sh, ga);
   var gmPct = (gmp + gmm) ? Math.round(gmp / (gmp + gmm) * 1000) / 10 : null;
 
   var names = {};
@@ -1160,6 +1165,7 @@ function gmDraw(){
   }).join('');
 
   var rows = list.map(function(g){
+    var gamePct = matchSavePct(g.sh, g.ga);
     var goals = g.gls || [];
     var shootoutGoals = goals.filter(function(x){ return isShootout(x.s); }).length;
     var legacyShootoutGoals = !goals.length && Number((g.st || {})[SHOOTOUT]);
@@ -1171,7 +1177,7 @@ function gmDraw(){
       '<td>' + (g.res ? '<span class="wl ' + (/^В/.test(g.res) ? 'w' : 'l') + '">' + esc(g.res) + '</span>' : '') + '</td>' +
       '<td class="num">' + g.sh + '</td>' +
       '<td class="num">' + g.ga + '</td>' +
-      '<td class="num"><b>' + (g.pct === null ? '—' : g.pct + '%') + '</b></td>' +
+      '<td class="num"><b>' + (gamePct === null ? '—' : gamePct + '%') + '</b></td>' +
       '<td class="num">' + (g.gmp || g.gmm ? g.gmp + '/' + (g.gmp + g.gmm) : '—') + '</td>' +
       '<td>' + (g.load ? '<span class="ld ' + esc(g.load) + '">' + esc(g.load) + '</span>' : '') + '</td>' +
       '<td class="num">' + (g.psy || '—') + '</td>' +
@@ -1277,7 +1283,7 @@ function gmForm(){
 
   mOpen(
     '<h2>' + (g.id ? 'Игра' : 'Новая игра') + '</h2>' +
-    '<div class="ms">Отражённые броски и процент считаются сами.</div>' +
+    '<div class="ms">В броски и пропущенные за матч входят основное время и овертайм. Буллиты серии записывай отдельно.</div>' +
 
     '<div class="row2">' +
       '<div class="fld"><label>Дата</label><input id="f-d" type="date" value="' + esc(g.d) + '"></div>' +
@@ -1304,6 +1310,9 @@ function gmForm(){
       '<div class="fld"><label>Броски в створ за матч</label><input id="f-sh" type="number" min="0" value="' + g.sh + '"></div>' +
       '<div class="fld"><label>Пропущено за матч</label><input id="f-ga" type="number" min="0" value="' + g.ga + '"></div>' +
     '</div>' +
+    '<div class="ice" id="gm-save-pct" aria-live="polite"></div>' +
+    '<div class="ice" id="gm-shootout-check" hidden><span id="gm-shootout-message"></span> ' +
+      '<button class="btn sec sm" type="button" id="gm-use-game-goals">Подставить голы за матч</button></div>' +
     '<div class="row2">' +
       '<div class="fld"><label>Голевых выручил</label><input id="f-gmp" type="number" min="0" value="' + g.gmp + '"></div>' +
       '<div class="fld"><label>Голевых пропустил</label><input id="f-gmm" type="number" min="0" value="' + g.gmm + '"></div>' +
@@ -1371,9 +1380,29 @@ function gmForm(){
       (d === 0 ? ' · сходится' : (d > 0 ? ' · больше на ' + d : ' · не хватает ' + (-d))) + tail;
     box.style.color = d === 0 ? 'var(--ok)' : 'var(--warn)';
   }
+  var goals = g.gls || [];
+  var seriesGoals = goals.filter(function(x){ return isShootout(x.s); }).length;
+  var matchGoals = goals.length - seriesGoals;
+  function showMatchStats(){
+    var shots = Number($('f-sh').value);
+    var conceded = Number($('f-ga').value);
+    var pct = matchSavePct(shots, conceded);
+    $('gm-save-pct').textContent = pct === null ? 'Отражено за матч · —' :
+      'Отражено за матч · ' + (shots - conceded) + ' из ' + shots + ' · ' + String(pct).replace('.', ',') + '%';
+    var possibleSeriesTotal = seriesGoals > 0 && conceded === goals.length;
+    $('gm-shootout-check').hidden = !possibleSeriesTotal;
+    $('gm-shootout-message').textContent = possibleSeriesTotal ?
+      'Проверь «Пропущено за матч». В карточках отмечено ' + matchGoals + ' за матч и ' + seriesGoals + ' в серии.' : '';
+  }
+  $('gm-use-game-goals').onclick = function(){
+    $('f-ga').value = matchGoals;
+    showMatchStats();
+  };
   $('mbody').oninput = function(e){
+    if (e.target.id === 'f-sh' || e.target.id === 'f-ga') showMatchStats();
     if (e.target.matches && (e.target.matches('[data-sf]') || e.target.id === 'f-sh')) skTotals();
   };
+  showMatchStats();
   /* сменили ситуацию - подпункты должны стать её собственными */
   $('mbody').onchange = function(e){
     if (e.target.matches && e.target.matches('[data-gf="s"]')){ gmSync(); gmForm(); }
@@ -1410,6 +1439,10 @@ function gmForm(){
   $('gm-save').onclick = function(){
     gmSync();
     if (!GME.gk){ alert('Выбери вратаря.'); return; }
+    if (!Number.isInteger(GME.sh) || !Number.isInteger(GME.ga) || GME.ga < 0 || GME.sh < GME.ga){
+      alert('Проверь броски в створ и пропущенные за матч. Введи целые числа. Пропущенных не может быть больше, чем бросков.');
+      return;
+    }
     $('gm-save').textContent = 'Сохраняю…';
     api({ a:'game2save', id: GME.id, d: GME.d, gk: GME.gk, uid: GME.uid, opp: GME.opp,
           home: GME.home, res: GME.res, sh: GME.sh, ga: GME.ga, gmp: GME.gmp, gmm: GME.gmm,
@@ -1558,8 +1591,7 @@ function anDraw(){
   var showingShootouts = AN.sit === SHOOTOUT;
   var shown = pts.filter(function(p){ return AN.sit ? p.s === AN.sit : p.s !== SHOOTOUT; });
 
-  var zones = [0,0,0,0,0,0,0,0,0], sits = {}, dets = {}, total = 0, shots = 0;
-  list.forEach(function(g){ shots += g.sh; });
+  var zones = [0,0,0,0,0,0,0,0,0], sits = {}, dets = {}, total = 0;
   pts.forEach(function(x){
     sits[x.s] = (sits[x.s] || 0) + 1;
     if (x.d){
@@ -1629,19 +1661,22 @@ function anDraw(){
   var opts = '<option value="">Все вратари</option>' + Object.keys(names).sort().map(function(x){
     return '<option' + (x === AN.gk ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
 
-  var byGk = {};
+  var byGk = {}, shots = 0, conceded = 0;
   list.forEach(function(g){
+    shots += g.sh;
+    conceded += g.ga;
     var k = g.gk || '—';
     if (!byGk[k]) byGk[k] = { n:0, sh:0, ga:0 };
     byGk[k].n++; byGk[k].sh += g.sh; byGk[k].ga += g.ga;
   });
   var gkRows = Object.keys(byGk).sort().map(function(k){
-    var b = byGk[k], pct = b.sh ? Math.round((b.sh - b.ga) / b.sh * 1000) / 10 : null;
+    var b = byGk[k], pct = matchSavePct(b.sh, b.ga);
     return '<tr><td class="gk">' + esc(k) + '</td><td class="num">' + b.n + '</td>' +
            '<td class="num">' + b.sh + '</td><td class="num">' + b.ga + '</td>' +
            '<td class="num"><b>' + (pct === null ? '—' : pct + '%') + '</b></td></tr>';
   }).join('');
 
+  var pct = matchSavePct(shots, conceded);
   sec.innerHTML =
     '<div class="head"><h1>Аналитика голов</h1>' +
     '<div class="sub">собирается из голов, записанных в карточках игр</div></div>' +
@@ -1651,9 +1686,9 @@ function anDraw(){
     '<div class="kpi">' +
       '<div class="kp"><b>' + list.length + '</b><i>игр в выборке</i></div>' +
       '<div class="kp"><b>' + total + '</b><i>' + (showingShootouts ? 'голов в серии' : 'голов записано') + '</i></div>' +
-      (showingShootouts ? '' : '<div class="kp"><b>' + (shots ? Math.round((shots - total) / shots * 1000) / 10 + '%' : '—') +
-        '</b><i>отражено от ' + shots + ' бросков</i></div>' +
-      '<div class="kp"><b>' + (list.length ? Math.round(total / list.length * 10) / 10 : '—') +
+      '<div class="kp"><b>' + (pct === null ? '—' : pct + '%') +
+        '</b><i>отражено за матч, ' + (shots - conceded) + ' из ' + shots + '</i></div>' +
+      (showingShootouts ? '' : '<div class="kp"><b>' + (list.length ? Math.round(total / list.length * 10) / 10 : '—') +
         '</b><i>голов за игру</i></div>') +
     '</div>' +
 
