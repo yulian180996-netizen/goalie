@@ -85,6 +85,12 @@
   input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--red);border:2px solid #fff}
   /* Шульте */
   #grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
+  #grid.g8{grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+  #grid.g8 button{font-size:clamp(13px,3.8vw,18px);padding:0;min-width:0;border-radius:6px}
+  #sch-levels{margin:0 0 12px;font-size:13px;line-height:1.35}
+  #sch-levels .tier{display:flex;justify-content:space-between;gap:6px;padding:3px 0;color:var(--tx2)}
+  #sch-levels .achieved{font-weight:700;color:var(--w)}
+  #sch-levels small{display:block;color:var(--tx2);font-size:12px;margin-top:4px}
   #grid.g7{grid-template-columns:repeat(7,1fr);gap:5px}
   #grid.g7 button{font-size:14px;border-radius:8px}
   #grid button{aspect-ratio:1;background:var(--bg2);border:1px solid var(--line);color:var(--tx);
@@ -1000,7 +1006,9 @@ body.lt .tabbar{background:rgba(255,255,255,.98)}
       <div class="chips" style="margin:0 0 10px">
         <button data-act="schn:36" id="sn36">6×6</button>
         <button data-act="schn:49" id="sn49">7×7</button>
+        <button data-act="schn:64" id="sn64">8×8</button>
       </div>
+      <div id="sch-levels" aria-live="polite"></div>
       <div class="sub" style="margin:0">Найди числа от 1 до <b id="sch-max" style="color:var(--w)">36</b> по порядку. Найденные не подсвечиваются — смотри в центр.</div>
       <div class="big"><span id="timer">0.0</span> с</div>
       <div class="sub" style="text-align:center;margin:0">
@@ -3876,22 +3884,44 @@ function delDay(i){ DB.goals.days.splice(i,1); save('goals', DB.goals, function(
 
 /* ---------- Шульте ---------- */
 var order = [], next = 1, errs = 0, t0 = 0, tick = null, running = false;
-var SCH_N = 49;                        /* 36 — 6×6, 49 — 7×7. Сейчас работаем на 7×7 */
+var SCH_LIMITS = {36:[35,60,90], 49:[70,115,180], 64:[120,185,280]};
+var SCH_GRADES = ['Отлично','Хорошо','Удовлетворительно'];
+var SCH_N = 49;
 try {
-  /* разовый перевод всех на 7×7 — задача месяца */
-  if (!localStorage.getItem('schn_7')){ localStorage.setItem('schn', '49'); localStorage.setItem('schn_7', '1'); }
-  SCH_N = Number(localStorage.getItem('schn')) === 36 ? 36 : 49;
+  var savedSize = Number(localStorage.getItem('schn'));
+  if (SCH_LIMITS[savedSize]) SCH_N = savedSize;
 } catch(e){}
+
+function schLevels(list){
+  var recent = list.slice(0,5);
+  var achieved = -1;
+  var rows = SCH_LIMITS[SCH_N].map(function(limit,i){
+    var count = recent.filter(function(x){
+      return (x.e === 0 || x.e === '0') && x.t > 0 && x.t <= limit;
+    }).length;
+    if (count >= 3 && achieved < 0) achieved = i;
+    var selected = achieved === i;
+    return '<div class="tier' + (selected ? ' achieved' : '') + '"><span>' +
+      (selected ? '✓ ' : '') + SCH_GRADES[i] + '</span><span>≤ ' + limit +
+      ' с' + (recent.length ? ' · ' + count + ' из ' + recent.length : '') + '</span></div>';
+  });
+  var status = achieved >= 0 ? 'Твой уровень · ' + SCH_GRADES[achieved] : 'Уровень пока не подтверждён';
+  document.getElementById('sch-levels').innerHTML = '<b>Ориентиры ' + schSide() + '×' + schSide() +
+    '</b>' + rows.join('') + '<small>Нужно уложиться в лимит без ошибок минимум 3 раза за последние 5 попыток этого размера.</small><small>' +
+    status + '</small>';
+  return achieved;
+}
 
 function setSchN(n){
   if (running) return;
-  SCH_N = (Number(n) === 49) ? 49 : 36;
+  if (!SCH_LIMITS[Number(n)]) return;
+  SCH_N = Number(n);
   try { localStorage.setItem('schn', String(SCH_N)); } catch(e){}
   haptic();
   buildGrid(true);
   render();
 }
-function schSide(){ return SCH_N === 49 ? 7 : 6; }
+function schSide(){ return Math.sqrt(SCH_N); }
 function schList(){
   return (DB.schulte || []).filter(function(x){ return (Number(x.n) || 36) === SCH_N; });
 }
@@ -3904,12 +3934,15 @@ function buildGrid(preview){
   var html = '';
   for (var q=0;q<SCH_N;q++) html += '<button id="c' + q + '" data-act="hit:' + q + '">' + nums[q] + '</button>';
   var gr = document.getElementById('grid');
-  gr.className = (SCH_N === 49) ? 'g7' : '';
+  gr.className = 'g' + schSide();
   gr.innerHTML = html;
   setTxt('sch-max', String(SCH_N));
-  var b36 = document.getElementById('sn36'), b49 = document.getElementById('sn49');
-  if (b36) b36.className = (SCH_N === 36) ? 'on' : '';
-  if (b49) b49.className = (SCH_N === 49) ? 'on' : '';
+  Object.keys(SCH_LIMITS).forEach(function(n){
+    var button = document.getElementById('sn' + n);
+    button.className = Number(n) === SCH_N ? 'on' : '';
+    button.setAttribute('aria-pressed', String(Number(n) === SCH_N));
+  });
+  schLevels(schList());
   next = 1; errs = 0; running = !preview;
   var ov = document.getElementById('sch-ov');
   if (ov) ov.className = preview ? 'schov' : 'schov hide';
@@ -4371,16 +4404,14 @@ function renderProg(){
   if (awb) awb.innerHTML = awardsHTML(si.cur, si.best);
   setTxt('pg-awtop', 'Сейчас подряд: ' + si.cur + ' · лучшая серия: ' + si.best);
 
-  var l49 = (DB.schulte || []).filter(function(x){ return Number(x.n) === 49; });
-  var best49 = l49.length ? l49.reduce(function(a, x){ return Math.min(a, x.t); }, 999) : null;
+  var attempts = schList();
+  var dimension = schSide() + '×' + schSide();
   document.getElementById('pg-goal').innerHTML =
-    '<div class="goal"><div class="t">Таблица Шульте 7×7</div>' +
-    '<div class="c">49 чисел вместо 36. Поле шире, периферию держать труднее. ' +
-    'Переключись на 7×7 в разделе «Таблица Шульте» и мерься каждый день.</div></div>' +
-    '<div class="list">' +
-    '<div><span>Попыток на 7×7</span><b>' + l49.length + '</b></div>' +
-    '<div><span>Лучший результат</span><b>' + (best49 !== null ? best49 + ' с' : '—') + '</b></div>' +
-    '</div>';
+    '<div class="goal"><div class="t">Таблица Шульте ' + dimension + '</div>' +
+    '<div class="c">Цель «Отлично» — до ' + SCH_LIMITS[SCH_N][0] +
+    ' с без ошибок в трёх из пяти последних попыток.</div></div>' +
+    '<div class="list"><div><span>Попыток на ' + dimension + '</span><b>' + attempts.length + '</b></div>' +
+    '<div><span>Лучший результат</span><b>' + (attempts.length ? bestSchulte() + ' с' : '—') + '</b></div></div>';
 }
 function dm(d){ return d.slice(8,10) + '.' + d.slice(5,7); }
 
@@ -4405,7 +4436,7 @@ function render(){
   /* подписи плиток на главной */
   setTxt('t-wb', wbToday ? 'сегодня заполнено' : 'сегодня не заполнено');
   setTxt('t-tr', DB.tr.length ? 'записей: ' + DB.tr.length + (DB.tr[0] ? ' · ' + dm(DB.tr[0].d) : '') : 'пока пусто');
-  setTxt('t-cog', DB.schulte.length ? 'лучший ' + bestSchulte() + ' с' : 'найди 1–36 по порядку');
+  setTxt('t-cog', schList().length ? 'лучший ' + bestSchulte() + ' с' : 'найди 1–' + SCH_N + ' по порядку');
   setTxt('t-rx', DB.svet.length ? 'последний: ' + DB.svet[0].ok + ' верно, ' +
     ((DB.svet[0].e || 0) + (DB.svet[0].sk || 0)) + ' промах.' : 'стрелки по букве');
   setTxt('t-goals', DB.goals.season ? cut(DB.goals.season.t, 30) : 'цель сезона не задана');
@@ -4477,6 +4508,7 @@ function render(){
 
   /* когнитивка */
   var sl = schList();
+  schLevels(sl);
   document.getElementById('sch-cnt').textContent = String(sl.length);
   document.getElementById('sch-best').textContent = sl.length ? String(bestSchulte()) : '—';
   var s7 = sl.slice(0,7).map(function(x){ return x.t; });
@@ -6381,6 +6413,7 @@ function cAgg(pack){
     sl: mean(d.wb, 'sl'),
     rd: mean(d.wb, function(x){ return (x.v || {}).rd; }),
     f:  mean(d.wb, function(x){ return (x.v || {}).f; }),
+    sch64: best((d.schulte || []).filter(function(x){ return Number(x.n) === 64; }), 't', 'min'),
     sch49: best((d.schulte || []).filter(function(x){ return Number(x.n) === 49; }), 't', 'min'),
     sch36: best((d.schulte || []).filter(function(x){ return (Number(x.n) || 36) === 36; }), 't', 'min'),
     svet: best(d.svet, 'rt', 'min'),
@@ -6419,9 +6452,9 @@ function renderCSum(){
       [ok(a.f) ? signed(Math.round(a.f * 10) / 10) : '—', ok(a.f) && a.f >= 1 ? 'bad' : (a.f <= -1 ? 'good' : '')]
     ]; };
   } else if (CMETRIC === 'cog'){
-    cols = ['Шульте 7×7', 'Шульте 6×6', '«Светофон», мс', 'Струп, %'];
+    cols = ['Шульте 8×8', 'Шульте 7×7', 'Шульте 6×6', '«Светофон», мс', 'Струп, %'];
     cell = function(a){ return [
-      [num(a.sch49), ''], [num(a.sch36), ''],
+      [num(a.sch64), ''], [num(a.sch49), ''], [num(a.sch36), ''],
       [num(a.svet, 0), ok(a.svet) && a.svet > 700 ? 'bad' : ''],
       [ok(a.stac) ? Math.round(a.stac) + '%' : '—', ok(a.stac) && a.stac >= 90 ? 'good' : '']
     ]; };
