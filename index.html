@@ -3884,7 +3884,7 @@ function delDay(i){ DB.goals.days.splice(i,1); save('goals', DB.goals, function(
 
 /* ---------- Шульте ---------- */
 var order = [], next = 1, errs = 0, t0 = 0, tick = null, running = false;
-var SCH_LIMITS = {36:[35,60,90], 49:[70,115,180], 64:[120,185,280]};
+var SCH_LIMITS = {36:[75,90,120], 49:[165,200,240], 64:[270,330,400]};
 var SCH_GRADES = ['Отлично','Хорошо','Удовлетворительно'];
 var SCH_N = 49;
 try {
