@@ -2307,7 +2307,16 @@ function go(page, back){
   markTabs(page);
   setTimeout(markCards, 0);
   if (page !== 'rx') abortRx();
-  if (page === 'cog' && !running) buildGrid(true);
+  if (page === 'cog' && !running) {
+    var resetSize = SCH_N !== SCH_DEFAULT;
+    SCH_N = SCH_DEFAULT;
+    buildGrid(true);
+    if (resetSize) render();
+  }
+  if (page === 'rx' && !rxRun) {
+    rxLvl = RX_DEFAULT;
+    buildRxLvl();
+  }
   if (page === 'an') renderAnalytics();
   if (page === 'lib') renderLib();
   if (page === 'rad') renderRadar();
@@ -2441,8 +2450,7 @@ document.addEventListener('click', function(ev){
     else if (a[0] === 'trsave') saveTR();
     else if (a[0] === 'trtype') { trType = parseInt(a[1],10); buildForms(); restoreTR(); }
     else if (a[0] === 'trdel') delTR(parseInt(a[1],10));
-    else if (a[0] === 'rxlvl') { rxLvl = parseInt(a[1],10);
-      try { localStorage.setItem('rxlvl', String(rxLvl)); } catch(e){}
+    else if (a[0] === 'rxlvl' && !rxRun) { rxLvl = parseInt(a[1],10);
       buildRxLvl(); }
     else if (a[0] === 'rxstart') { if (!rxRun) countdown(startRx); }
     else if (a[0] === 'rx') { if (Date.now() - rxTap > 400) rxPress(parseInt(a[1],10)); }
@@ -3596,8 +3604,8 @@ var RX_LVL  = [['Лёгкий', 1000], ['Средний', 800], ['Высокий
 var RX_LET  = ['В', 'Н', 'П', 'Л'];            // 0 вверх · 1 вниз · 2 вправо · 3 влево
 var RX_SEC  = 60;
 var RX_GAP  = 200;                               // пауза между сигналом и следующим
-var rxLvl = 2;                         /* 600 мс — уровень этого месяца */
-try { var _rl = localStorage.getItem('rxlvl'); if (_rl !== null) rxLvl = Number(_rl); } catch(e){}
+var RX_DEFAULT = 2;  /* 600 мс */
+var rxLvl = RX_DEFAULT;
 var rxRun = false, rxT = null, rxTick = null;
 var rxCur = -1, rxPrev = -1, rxAnswered = true, rxShownAt = 0, rxTap = 0;
 var rxOk = 0, rxErr = 0, rxSkip = 0, rxRT = [], rxEnd = 0;
@@ -3886,11 +3894,8 @@ function delDay(i){ DB.goals.days.splice(i,1); save('goals', DB.goals, function(
 var order = [], next = 1, errs = 0, t0 = 0, tick = null, running = false;
 var SCH_LIMITS = {36:[45,60,80], 49:[90,120,160], 64:[150,200,250]};
 var SCH_GRADES = ['Отлично','Хорошо','Удовлетворительно'];
-var SCH_N = 49;
-try {
-  var savedSize = Number(localStorage.getItem('schn'));
-  if (SCH_LIMITS[savedSize]) SCH_N = savedSize;
-} catch(e){}
+var SCH_DEFAULT = 49;
+var SCH_N = SCH_DEFAULT;
 
 function schLevels(list){
   var recent = list.slice(0,5);
@@ -3916,7 +3921,6 @@ function setSchN(n){
   if (running) return;
   if (!SCH_LIMITS[Number(n)]) return;
   SCH_N = Number(n);
-  try { localStorage.setItem('schn', String(SCH_N)); } catch(e){}
   haptic();
   buildGrid(true);
   render();
