@@ -26,7 +26,7 @@ function playerHistory(container, player) {
     if(!text) return '';
     return '<p><b>'+esc(title)+'</b><br><span style="white-space:pre-wrap">'+text+'</span></p>';
   }
-  function mine(row){return row.uid ? String(row.uid)===String(player.uid) : row.gk===player.name;}
+  function mine(row){return typeof belongs==='function'?belongs(row,player):row.uid?String(row.uid)===String(player.uid):row.gk===player.name;}
   section('Цели и дневник',{a:'goalie',uid:player.uid},function(res){
     var d=res.data||{},g=d.goals||{},html='';
     if(g.season) html+=entry('Сезон',[g.season.t,g.season.c]);
@@ -41,7 +41,8 @@ function playerHistory(container, player) {
     COG.forEach(function(c){
       var list=cogArr({cog:d},c);if(!list.length)return;
       var lines=list.map(function(v){
-        if(c.k==='svet' && v.rt==null)return v.d+' · ошибок: '+v.e+(v.ms?' · окно '+v.ms+' мс':'');
+        if(c.k==='svet')return [v.d,v.ms?v.ms+' мс':'','верно '+nz(v.ok),'ошибок '+nz(v.e),'пропусков '+nz(v.sk),v.rt!=null?v.rt+' мс':''].filter(Boolean).join(' · ');
+        if(c.k==='schulte')return [v.d,v.n?Math.sqrt(v.n)+'×'+Math.sqrt(v.n):'',nz(v.t)+' с','ошибок '+nz(v.e)].filter(Boolean).join(' · ');
         var value=c.v(v);return [v.d,value==null?'':value+' '+c.u,c.ex(v)].filter(Boolean).join(' · ');
       });
       html+=entry(c.t,lines);
@@ -60,7 +61,7 @@ function playerHistory(container, player) {
     var list=(res.list||[]).filter(mine);if(!list.length)return '';
     var shots=0, goals=0,html='';
     list.forEach(function(g){
-      shots+=g.sh;goals+=g.ga;
+      shots+=Number(g.sh);goals+=Number(g.ga);
       var lines=['Броски: '+g.sh+' · отражено: '+(g.sh-g.ga)+' · пропущено: '+g.ga+(g.pct!=null?' · '+g.pct+'%':'')];
       (g.gls||[]).forEach(function(v,i){lines.push('Гол '+(i+1)+' · '+[v.s,v.d,v.z?'зона '+v.z:''].filter(Boolean).join(' · '));});
       if(!(g.gls||[]).length) Object.keys(g.st||{}).forEach(function(k){if(g.st[k])lines.push(k+' — '+g.st[k]);});
