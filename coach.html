@@ -386,6 +386,24 @@
     .week{grid-template-columns:1fr}
   }
   .gate .hide{display:none}
+
+.dbgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));gap:14px;margin:16px 0 24px}
+.dbcard{cursor:pointer;min-width:0;text-align:left;font:inherit;font-size:14px;padding:18px;border-radius:16px;border:1px solid var(--line);color:var(--tx);background:var(--card);font-variant-numeric:tabular-nums}
+.dbcard:hover,.dbcard:focus-visible{border-color:var(--red)}
+.dbtitle,.dbrow{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.dbtitle{font-size:19px;font-weight:750}
+.dbtitle span{color:var(--red)}
+.dbcard small,#dbprofile small{color:var(--tx2);font-size:12px}
+.dbrow{border-top:1px solid var(--line);padding:10px 0;font-size:13px}
+.dbcard>small{display:block;margin:4px 0 14px}
+.dbxl{display:block;background:var(--bg);padding:12px;border-radius:10px;font-size:13px}
+.dbxl small{display:block;margin-bottom:7px}
+.dbtests{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;color:var(--tx2)}
+.dbtests b{display:block;color:var(--tx);margin-top:3px;font-size:16px}
+.dbtests span+span{border-left:1px solid var(--line)}
+#dbprofile summary,#dbwell summary{font-weight:650;cursor:pointer;padding:10px 0}
+#dbprofile details{border-top:1px solid var(--line);margin-top:10px}
+#dbprofile p,#dbwell p{line-height:1.6;margin:10px 0}
 </style>
 </head>
 <body>
@@ -473,7 +491,7 @@
 
 <script src="microcycles.js?v=2"></script>
 <script src="skill-rows.js?v=1"></script>
-<script src="player-history.js?v=1"></script>
+<script src="player-history.js?v=2"></script>
 <script>
 var API_URL = 'https://script.google.com/macros/s/AKfycbySUUoLkv6qaywWfDZ9Qn1fob2Z2o4Md7npra59c_F24DreU8iSc9tzdsoedyC_6-tM/exec';
 
@@ -1772,7 +1790,7 @@ function sqFail(p, title){
 function dsh(iso){ if (!iso) return '—'; var d = new Date(iso + 'T00:00:00');
   return d.getDate() + '.' + ('0' + (d.getMonth() + 1)).slice(-2); }
 function nz(v, d){ return (v === null || v === undefined || v === '' || isNaN(v)) ? (d || '—') : v; }
-function sqBy(uid){ var r = null; (SQ.list || []).forEach(function(x){ if (x.uid === uid) r = x; }); return r; }
+function sqBy(uid){ var r = null; (SQ.list || []).forEach(function(x){ if (String(x.uid) === String(uid)) r = x; }); return r; }
 
 var SECN = [['skat','Катание'],['catch','Ловля'],['tac','Тактика'],['psy','Психология'],['phys','Физика']];
 var SECO = { tech:'Техника', tac:'Тактика', mind:'Мышление', psy:'Психология', phys:'Физика' };
@@ -1838,6 +1856,105 @@ function cogN(c){
 
 /* ───────── все вратари ───────── */
 
+
+// Coach dashboard. Only read data through the authenticated coach routes.
+var board;
+function playerKey(s){return String(s||'').trim().toLowerCase().replace(/ё/g,'е').split(/\s+/).sort().join(' ')}
+function belongs(g,x){
+  if(g.uid && String(g.uid)!=='0')return String(g.uid)===String(x.uid);
+  return sameName(g.gk,x);
+}
+function sameName(n,x){
+  return !!n && playerKey(n)===playerKey(x.name) && SQ.list.filter(p=>playerKey(p.name)===playerKey(n)).length===1;
+}
+function xlRead(data){
+  let rows=[];
+  for(let key of Object.keys(data||{}).filter(k=>/^xl_\d{6}$/.test(k))){
+    for(let line of String(data[key]||'').split('§').filter(Boolean)){
+      let a=line.split('¦');
+      if(a.length!==12 || !/^\d{4}-\d\d-\d\d$/.test(a[0]))throw Error('XLight');
+      let tests=[['Фокус',6,11],['Лишний',2,9],['Память',4,10]].map(([title,i,j])=>{
+        if(!/^\d+$/.test(a[i])||!/^\d+$/.test(a[i+1]))return null;
+        let ok=+a[i],e=+a[i+1];
+        return {title,ok,e,rule:a[j],pct:ok+e?100*ok/(ok+e):null};
+      });
+      if(tests.some(Boolean))rows.push({d:a[0],name:a[1],attempt:a[8],tests});
+    }
+  }
+  return rows.reverse().sort((a,b)=>b.d.localeCompare(a.d)||Number(b.attempt)-Number(a.attempt));
+}
+function xlRows(x){return (board.xl||[]).filter(r=>sameName(r.name,x))}
+function gameLine(x){
+  if(!board.games)return board.games===null?'Нет связи':'Загрузка…';
+  let all=board.games.filter(g=>belongs(g,x)),shots=0,goals=0;
+  if(!all.length)return 'Нет матчей';
+  for(let g of all){
+    if([g.sh,g.ga].some(v=>v==null||v===''||!Number.isFinite(+v))||+g.ga<0||+g.sh<+g.ga)return all.length+' · неполные данные';
+    shots+=+g.sh;goals+=+g.ga;
+  }
+  let pct=matchSavePct(shots,goals);
+  return all.length+' · '+(pct==null?'—':pct.toFixed(1)+'%')+' отражено · '+goals+' проп.';
+}
+function boardCard(x){
+  let w=(x.wb||[])[0],r=xlRows(x)[0];
+  let recent=COG.map(c=>[c,cogArr(x,c)[0]]).filter(p=>p[1]).sort((a,b)=>String(b[1].d).localeCompare(String(a[1].d)))[0];
+  function line(title,val){return '<span class="dbrow"><small>'+esc(title)+'</small><strong>'+esc(val)+'</strong></span>'}
+  let cog='Нет замеров';
+  if(recent){
+    let [c,v]=recent;
+    cog=c.t+(c.k==='schulte'&&v.n?' '+Math.sqrt(v.n)+'×'+Math.sqrt(v.n):'')+' · '+(c.k==='svet'?nz(v.ok)+' верно':nz(c.v(v))+' '+c.u);
+  }
+  return '<button type="button" class="dbcard" data-id="'+esc(x.uid)+'"><span class="dbtitle">'+esc(x.name)+'<span>↗</span></span><small>'+esc([x.team,x.year].filter(Boolean).join(' · '))+'</small>'+
+    line('Матчи',gameLine(x))+
+    line('Состояние'+(w?' · '+dsh(w.d):''),w?'Готовность '+nz(w.rd)+' · усталость '+nz(w.f):'Нет записей')+
+    line('Тесты'+(recent?' · '+dsh(recent[1].d):''),cog)+
+    '<span class="dbxl"><small>XLight'+(r?' · '+dsh(r.d)+' · верно / ошибки':'')+'</small>'+
+    (r?'<span class="dbtests">'+r.tests.map((t,i)=>'<span>'+['Фокус','Лишний','Память'][i]+'<b>'+(t?t.ok+' / '+t.e:'—')+'</b></span>').join('')+'</span>':board.xl?'Нет замеров':board.xl===null?'Данные недоступны':'Загрузка…')+'</span></button>';
+}
+function xlProfile(x){
+  let list=xlRows(x);
+  if(!list.length)return '<p class="muted">XLight · '+(board.xl?'нет замеров':board.xl===null?'данные недоступны':'загрузка…')+'</p>';
+  return '<div class="card"><h2>XLight · история</h2><small>Изменение точности в п. п. к первому замеру при тех же условиях</small>'+
+    list.map((r,i)=>'<details '+(i?'':'open')+'><summary>'+esc(r.d.split('-').reverse().join('.'))+(r.attempt?' · подход '+esc(r.attempt):'')+'</summary>'+
+    r.tests.filter(Boolean).map(t=>{
+      let first=list.slice().reverse().flatMap(v=>v.tests).find(v=>v&&v.title===t.title&&v.rule===t.rule&&v.pct!=null);
+      let delta=t.rule&&first&&first!==t&&t.pct!=null?t.pct-first.pct:null;
+      return '<p><b>'+t.title+'</b> · верно '+t.ok+' · ошибок '+t.e+' · '+(t.pct==null?'—':t.pct.toFixed(1)+'%')+(delta==null?'':' · '+(delta>0?'+':'')+delta.toFixed(1)+' п. п.')+'<br><small>'+esc(t.rule||'Условия не указаны')+'</small></p>';
+    }).join('')+'</details>').join('')+'</div>';
+}
+function startBoard(sec,list){
+  let state=board={},grid=sec.querySelector('.dbgrid');
+  function show(){
+    if(board!==state||!grid.isConnected)return;
+    grid.innerHTML=list.map(boardCard).join('');
+    let box=$('dbprofile');
+    if(box&&sqBy(box.dataset.id))box.innerHTML=xlProfile(sqBy(box.dataset.id));
+  }
+  grid.onclick=e=>{let b=e.target.closest('button');if(b)rsCard(b.dataset.id)};
+  sec.querySelector('.dbrefresh').onclick=()=>{SQ.list=null;rsLoad()};
+  show();
+  api({a:'games2'},r=>{state.games=r&&r.ok?r.list||[]:null;show()});
+  api({a:'goalie',uid:'coach-xlight'},r=>{
+    try{state.xl=r&&r.ok&&Object.keys(r.data||{}).some(k=>/^xl_\d{6}$/.test(k))?xlRead(r.data):null}catch(e){state.xl=null}
+    show();
+  });
+}
+function fullWellbeing(x){
+  let box=$('dbwell');
+  box.innerHTML='<summary>Самочувствие · вся история</summary><div></div>';
+  let body=box.lastElementChild,ready=false;
+  box.ontoggle=()=>{
+    if(!box.open||ready)return;
+    ready=true;body.textContent='Загрузка…';
+    api({a:'goalie',uid:x.uid},res=>{
+      if(!box.isConnected)return;
+      if(!res||!res.ok){ready=false;body.textContent='Нет связи. Закройте и откройте раздел повторно.';return}
+      let rows=((res.data||{}).wb||[]).slice().sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+      body.innerHTML=rows.map(w=>'<p><b>'+esc(w.d)+'</b><br>'+Object.entries({sl:'Сон',rd:'Готовность',f:'Усталость',sor:'Крепатура',mo:'Настроение',pf:'Психол.',p:'Пульс',w:'Вес'}).map(([k,label])=>label+' '+esc(nz(w[k]))).join(' · ')+'</p>').join('')||'Нет записей';
+    });
+  };
+}
+
 function rsLoad(){ pgWait('roster', 'Все вратари'); sqLoad(rsDraw); }
 
 function rsDraw(){
@@ -1874,6 +1991,7 @@ function rsDraw(){
       '<div class="kp"><b>' + wbAll + '</b><i>записей самочувствия</i></div>' +
       '<div class="kp"><b>' + cogAll + '</b><i>замеров когнитивки</i></div>' +
     '</div>' +
+    '<button type="button" class="btn sec sm dbrefresh">Обновить данные</button><div class="dbgrid"></div>' +
     '<div class="card"><h2>Состав</h2><table class="tbl"><thead><tr>' +
       '<th>Вратарь</th><th>Команда</th><th class="num">Год</th><th class="num">Дневник</th>' +
       '<th class="num">Посл. запись</th><th class="num">Тренировок</th><th class="num">Оценок</th>' +
@@ -1881,6 +1999,7 @@ function rsDraw(){
       '</tr></thead><tbody>' + (rows || '<tr><td colspan="9" class="muted">Пусто.</td></tr>') +
       '</tbody></table></div>';
 
+  startBoard(sec,list);
   sec.querySelector('tbody').onclick = function(e){
     var tr = e.target.closest ? e.target.closest('tr[data-uid]') : null;
     if (tr) rsCard(tr.getAttribute('data-uid'));
@@ -1917,6 +2036,7 @@ function rsCard(uid){
     '<h2>' + esc(x.name) + '</h2>' +
     '<div class="ms">' + esc(x.team || '—') + (x.year ? ' · ' + esc(x.year) : '') +
       ' · записей дневника ' + x.wbN + ' · заходил ' + esc(x.seen || '—') + '</div>' +
+    '<div id="dbprofile" data-id="'+esc(x.uid)+'">'+xlProfile(x)+'</div>' +
     (x.goal ? '<div class="fld"><label>Цель сезона</label><div style="font-size:14px;line-height:1.55">' +
        esc(x.goal) + '</div></div>' : '') +
     '<div class="card" style="margin:0 0 14px"><h2>Оценка</h2>' + radHtml +
@@ -1932,12 +2052,14 @@ function rsCard(uid){
         '<th class="num">Вес</th></tr></thead><tbody>' + wb + '</tbody></table>'
          : '<div class="muted">Записей нет.</div>') +
     '</div>' +
-    '<div id="rc-history"></div>' +
+    ((x.rad||[]).length ? '<details class="card"><summary style="cursor:pointer">История оценок</summary>'+x.rad.map(r=>'<p><b>'+esc(r.d)+'</b> · '+(r.by==='coach'?'Тренер':'Самооценка')+' · '+esc(r.avg)+'</p>'+radBars(r)+'<p>'+esc(r.cm)+'</p>').join('')+'</details>':'') +
+    '<details class="card" id="dbwell"></details><div id="rc-history"></div>' +
     '<div class="mact">' +
       '<button class="btn sec sm" id="rc-code">Код для входа на сайт</button>' +
       '<div class="muted" id="rc-codev" style="margin-left:12px;font-size:15px"></div>' +
       '<div class="sp"></div><button class="btn sec sm" id="rc-x">Закрыть</button></div>'
   );
+  fullWellbeing(x);
   playerHistory($('rc-history'), x);
   $('rc-x').onclick = mClose;
   $('rc-code').onclick = function(){
@@ -2982,7 +3104,7 @@ function skDraw(){
 function start(){
   showGate(false);
   $('me-name').textContent = ME.name || 'Тренер';
-  go('sched');
+  go('roster');
 }
 
 function boot(){
