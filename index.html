@@ -756,6 +756,7 @@ body.lt .tabbar{background:rgba(255,255,255,.98)}
       <div><b id="w-t">Записи не ушли в базу</b>
         <span>Тренер их пока не видит. Нажми, чтобы отправить сейчас. Если не уходит, подключись к Wi-Fi и зайди снова.</span></div>
     </div>
+    <div id="umo-home"></div>
     <div class="card" id="rad-card">
       <h2>Оценка</h2>
       <div class="seg" id="h-radtabs" style="margin-bottom:10px">
@@ -1904,6 +1905,7 @@ body.lt .tabbar{background:rgba(255,255,255,.98)}
   </div>
   <div class="lbwrap" id="lb-wrap"><img id="lb-img" alt=""></div>
 </div>
+<script src="umo.js?v=1"></script>
 <script>
 var TG = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
 if (TG) { TG.ready(); TG.expand(); }
@@ -2177,6 +2179,7 @@ function boot(){
 var FRESH = false;
 function applyPull(res, atLogin){
   IS_COACH = !!res.isCoach;
+  if(window.UMO) UMO.personal(document.getElementById('umo-home'), !IS_COACH && res.data && res.data.umo);
   DATA_KEYS.forEach(function(k){
     /* раздел с неотправленными правками с сервера НЕ перетираем:
        иначе свежая запись вратаря пропадёт, не дойдя до базы */
@@ -4796,6 +4799,7 @@ function linkCode(){
 
 function gateOut(){
   if (!confirm('Выйти? Данные останутся в базе, но код придётся ввести заново.')) return;
+  document.getElementById('umo-home').textContent='';
   SITE_KEY = '';
   try { localStorage.removeItem('gk_site_key'); localStorage.removeItem('gk_site_uid'); } catch(e){}
   location.reload();
