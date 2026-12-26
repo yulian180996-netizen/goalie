@@ -1862,7 +1862,7 @@ function cogN(c){
 
 
 // Coach dashboard. Only read data through the authenticated coach routes.
-var board;
+var rosterDashboardState;
 function playerKey(s){return String(s||'').trim().toLowerCase().replace(/ё/g,'е').split(/\s+/).sort().join(' ')}
 function belongs(g,x){
   if(g.uid && String(g.uid)!=='0')return String(g.uid)===String(x.uid);
@@ -1887,10 +1887,10 @@ function xlRead(data){
   }
   return rows.reverse().sort((a,b)=>b.d.localeCompare(a.d)||Number(b.attempt)-Number(a.attempt));
 }
-function xlRows(x){return (board.xl||[]).filter(r=>sameName(r.name,x))}
+function xlRows(x){return (rosterDashboardState.xl||[]).filter(r=>sameName(r.name,x))}
 function gameLine(x){
-  if(!board.games)return board.games===null?'Нет связи':'Загрузка…';
-  let all=board.games.filter(g=>belongs(g,x)),shots=0,goals=0;
+  if(!rosterDashboardState.games)return rosterDashboardState.games===null?'Нет связи':'Загрузка…';
+  let all=rosterDashboardState.games.filter(g=>belongs(g,x)),shots=0,goals=0;
   if(!all.length)return 'Нет матчей';
   for(let g of all){
     if([g.sh,g.ga].some(v=>v==null||v===''||!Number.isFinite(+v))||+g.ga<0||+g.sh<+g.ga)return all.length+' · неполные данные';
@@ -1913,11 +1913,11 @@ function boardCard(x){
     line('Состояние'+(w?' · '+dsh(w.d):''),w?'Готовность '+nz(w.rd)+' · усталость '+nz(w.f):'Нет записей')+
     line('Тесты'+(recent?' · '+dsh(recent[1].d):''),cog)+
     '<span class="dbxl"><small>XLight'+(r?' · '+dsh(r.d)+' · верно / ошибки':'')+'</small>'+
-    (r?'<span class="dbtests">'+r.tests.map((t,i)=>'<span>'+['Фокус','Лишний','Память'][i]+'<b>'+(t?t.ok+' / '+t.e:'—')+'</b></span>').join('')+'</span>':board.xl?'Нет замеров':board.xl===null?'Данные недоступны':'Загрузка…')+'</span></button>';
+    (r?'<span class="dbtests">'+r.tests.map((t,i)=>'<span>'+['Фокус','Лишний','Память'][i]+'<b>'+(t?t.ok+' / '+t.e:'—')+'</b></span>').join('')+'</span>':rosterDashboardState.xl?'Нет замеров':rosterDashboardState.xl===null?'Данные недоступны':'Загрузка…')+'</span></button>';
 }
 function xlProfile(x){
   let list=xlRows(x);
-  if(!list.length)return '<p class="muted">XLight · '+(board.xl?'нет замеров':board.xl===null?'данные недоступны':'загрузка…')+'</p>';
+  if(!list.length)return '<p class="muted">XLight · '+(rosterDashboardState.xl?'нет замеров':rosterDashboardState.xl===null?'данные недоступны':'загрузка…')+'</p>';
   return '<div class="card"><h2>XLight · история</h2><small>Изменение точности в п. п. к первому замеру при тех же условиях</small>'+
     list.map((r,i)=>'<details '+(i?'':'open')+'><summary>'+esc(r.d.split('-').reverse().join('.'))+(r.attempt?' · подход '+esc(r.attempt):'')+'</summary>'+
     r.tests.filter(Boolean).map(t=>{
@@ -1927,9 +1927,9 @@ function xlProfile(x){
     }).join('')+'</details>').join('')+'</div>';
 }
 function startBoard(sec,list){
-  let state=board={},grid=sec.querySelector('.dbgrid');
+  let state=rosterDashboardState={},grid=sec.querySelector('.dbgrid');
   function show(){
-    if(board!==state||!grid.isConnected)return;
+    if(rosterDashboardState!==state||!grid.isConnected)return;
     grid.innerHTML=list.map(boardCard).join('');
     let box=$('dbprofile');
     if(box&&sqBy(box.dataset.id))box.innerHTML=xlProfile(sqBy(box.dataset.id));
