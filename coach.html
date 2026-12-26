@@ -524,11 +524,17 @@ function esc(s){ return String(s == null ? '' : s)
 function api(payload, cb){
   payload.sk = KEY;
   var done = false;
-  var t = setTimeout(function(){ if(!done){ done = true; cb(null); } }, 20000);
+  var waitMs = payload.a === 'roster' ? 90000 : 60000;
+  var t = setTimeout(function(){ if(!done){ done = true; cb(null,'timeout'); } }, waitMs);
   fetch(API_URL, { method:'POST', body: JSON.stringify(payload) })
-    .then(function(r){ return r.json(); })
-    .then(function(j){ if(done) return; done = true; clearTimeout(t); cb(j); })
-    .catch(function(){ if(done) return; done = true; clearTimeout(t); cb(null); });
+    .then(function(r){
+      if(r.ok === false) throw new Error('HTTP '+r.status);
+      return r.json();
+    })
+    .then(function(j){ if(done) return; done = true; clearTimeout(t); cb(j); },
+      function(e){ if(done) return; done = true; clearTimeout(t);
+        cb(null,e instanceof SyntaxError ? 'format' : /^HTTP [0-9]{3}$/.test(e.message) ? e.message : 'network');
+      });
 }
 
 /* ───────── вход ───────── */
@@ -572,7 +578,11 @@ function gateOut(){
 function loadCoach(){
   gateMode('loading');
   $('g-err').textContent = 'Загружаю список вратарей…';
-  api({ a:'roster' }, function(res){
+  var slow = setTimeout(function(){
+    $('g-err').textContent = 'Сервер ещё загружает состав. Повторно вводить код не нужно.';
+  }, 13000);
+  api({ a:'roster' }, function(res,reason){
+    clearTimeout(slow);
     if (!res || !res.ok || !Array.isArray(res.list)){
       if (res && (res.err === 'forbidden' || res.err === 'auth')){
         var alternate = savedSiteKey();
@@ -582,7 +592,11 @@ function loadCoach(){
         $('g-code').focus();
       } else {
         gateMode('retry');
-        $('g-err').textContent = 'Не удалось загрузить список вратарей. Проверь связь и повтори загрузку.';
+        $('g-err').textContent = reason === 'timeout' ? 'Сервер не ответил за 90 секунд. Повтори загрузку состава.' :
+          reason === 'network' ? 'Не удалось связаться с сервером. Проверь соединение и повтори загрузку.' :
+          reason === 'format' ? 'Сервер вернул страницу вместо данных. Повтори загрузку.' :
+          reason ? 'Ошибка сервера (' + reason + '). Повтори загрузку.' :
+          'Сервер не смог сформировать список вратарей. Повтори загрузку.';
       }
       return;
     }
