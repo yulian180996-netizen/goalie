@@ -524,7 +524,7 @@ function esc(s){ return String(s == null ? '' : s)
 function api(payload, cb){
   payload.sk = KEY;
   var done = false;
-  var waitMs = payload.a === 'roster' ? 90000 : 60000;
+  var waitMs = (payload.a === 'roster' || payload.a === 'squad') ? 90000 : 60000;
   var t = setTimeout(function(){ if(!done){ done = true; cb(null,'timeout'); } }, waitMs);
   fetch(API_URL, { method:'POST', body: JSON.stringify(payload) })
     .then(function(r){
@@ -575,13 +575,14 @@ function gateOut(){
 }
 
 /* Одинаковая загрузка состава после ввода кода и входа с сохранённым ключом. */
-function loadCoach(){
+function loadCoach(fallback){
+  var useRoster = fallback === true;
   gateMode('loading');
   $('g-err').textContent = 'Загружаю список вратарей…';
   var slow = setTimeout(function(){
     $('g-err').textContent = 'Сервер ещё загружает состав. Повторно вводить код не нужно.';
   }, 13000);
-  api({ a:'roster' }, function(res,reason){
+  api({ a:useRoster ? 'roster' : 'squad' }, function(res,reason){
     clearTimeout(slow);
     if (!res || !res.ok || !Array.isArray(res.list)){
       if (res && (res.err === 'forbidden' || res.err === 'auth')){
@@ -591,6 +592,7 @@ function loadCoach(){
         $('g-err').textContent = res.err === 'auth' ? 'Сохранённый вход недействителен. Введи тренерский код.' : 'Для кабинета нужен тренерский код.';
         $('g-code').focus();
       } else {
+        if (!useRoster && (!res || res.err === 'unknown action')) { loadCoach(true); return; }
         gateMode('retry');
         $('g-err').textContent = reason === 'timeout' ? 'Сервер не ответил за 90 секунд. Повтори загрузку состава.' :
           reason === 'network' ? 'Не удалось связаться с сервером. Проверь соединение и повтори загрузку.' :
@@ -602,7 +604,8 @@ function loadCoach(){
     }
     try { localStorage.setItem('gk_coach_key', KEY); } catch(e){}
     ME.coach = true;
-    ROSTER = res.list;
+    if (!useRoster) { SQ.list = res.list; SQ.bad = 0; }
+    ROSTER = res.list.map(function(x){return {uid:x.uid, name:x.name, team:x.team, year:x.year};});
     $('g-err').textContent = '';
     start();
   });
@@ -3170,7 +3173,7 @@ function boot(){
   };
 
   if (!KEY){ gateMode('code'); $('g-code').focus(); return; }
-  /* roster отдаётся только тренеру — заодно проверка сохранённого ключа */
+  /* squad и roster отдаются только тренеру — заодно проверка сохранённого ключа */
   loadCoach();
 }
 boot();
