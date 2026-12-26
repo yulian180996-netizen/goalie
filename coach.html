@@ -436,6 +436,7 @@
       <button data-p="goals"><em>🥅</em>Аналитика голов</button>
       <div class="gr">Вратари</div>
       <button data-p="roster"><em>🧤</em>Все вратари</button>
+    <button data-p="umo"><em>📈</em>УМО</button>
       <button data-p="rates"><em>📊</em>Оценки</button>
       <button data-p="cog"><em>🧠</em>Когнитивка</button>
       <button data-p="ofp"><em>💪</em>ОФП</button>
@@ -476,6 +477,7 @@
     <section data-pg="skills" class="hide"></section>
     <section data-pg="goals" class="hide"></section>
     <section data-pg="roster" class="hide"></section>
+    <section data-pg="umo" class="hide"></section>
     <section data-pg="rates" class="hide"></section>
     <section data-pg="cog" class="hide"></section>
     <section data-pg="ofp" class="hide"></section>
@@ -491,6 +493,7 @@
 
 <script src="microcycles.js?v=2"></script>
 <script src="skill-rows.js?v=1"></script>
+<script src="umo.js?v=1"></script>
 <script src="player-history.js?v=2"></script>
 <script>
 var API_URL = 'https://script.google.com/macros/s/AKfycbySUUoLkv6qaywWfDZ9Qn1fob2Z2o4Md7npra59c_F24DreU8iSc9tzdsoedyC_6-tM/exec';
@@ -617,6 +620,7 @@ function go(p){
   else if (p === 'skills') skLoad();
   else if (p === 'goals') anLoad();
   else if (p === 'roster') rsLoad();
+  else if (p === 'umo') UMO.coach($('main').querySelector('[data-pg="umo"]'));
   else if (p === 'rates') rtLoad();
   else if (p === 'cog') cgLoad();
   else if (p === 'ofp') ofLoad();
@@ -2060,6 +2064,12 @@ function rsCard(uid){
       '<div class="sp"></div><button class="btn sec sm" id="rc-x">Закрыть</button></div>'
   );
   fullWellbeing(x);
+  if(window.UMO){
+    var um=document.createElement('details');um.className='card';
+    um.innerHTML='<summary style="cursor:pointer">УМО · Состав тела</summary><div></div>';
+    $('rc-history').appendChild(um);
+    um.ontoggle=function(){if(um.open && !um.dataset.loaded){um.dataset.loaded='1';UMO.load(um.lastElementChild,x.uid)}};
+  }
   playerHistory($('rc-history'), x);
   $('rc-x').onclick = mClose;
   $('rc-code').onclick = function(){
