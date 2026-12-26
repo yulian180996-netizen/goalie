@@ -492,6 +492,7 @@
 </div>
 
 <script src="microcycles.js?v=2"></script>
+<script src="training-plans.js?v=1"></script>
 <script src="skill-rows.js?v=1"></script>
 <script src="umo.js?v=1"></script>
 <script src="player-history.js?v=2"></script>
@@ -890,7 +891,8 @@ function mcDraw(){
         (cur.n === MC.cur ? '<u>текущий</u>' : '') + '</div>' +
       (cur.stage ? '<div class="mcstage">' + esc(cur.stage) + '</div>' : '') +
       '<div class="mcgrid">' + boxes + '</div>' +
-    '</div>' + microFocusPanel();
+    '</div>' + (window.trainingPlansPanel ? trainingPlansPanel() : '') + microFocusPanel();
+  if (window.mountTrainingPlans) mountTrainingPlans(cur, MC.list);
   mountMicroFocus(cur.n);
 
   sec.querySelector('.mcbar').onclick = function(e){
